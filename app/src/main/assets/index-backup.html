@@ -1,0 +1,67 @@
+<!DOCTYPE html>
+<html lang="ur">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>RAEES AI</title>
+<style>
+*{box-sizing:border-box}
+body{margin:0;background:#050b18;color:#eaf7ff;font-family:Arial;text-align:center}
+header{padding:25px;color:#45d9ff;font-size:30px;font-weight:bold;letter-spacing:3px}
+.orb{width:165px;height:165px;border-radius:50%;margin:55px auto 25px;border:3px solid #25caff;box-shadow:0 0 35px #008cff,inset 0 0 30px #008cff;display:flex;align-items:center;justify-content:center;font-size:23px;color:#5de5ff}
+.status{color:#50e6b1;margin:20px}
+input{width:85%;padding:15px;border-radius:12px;background:#101d32;color:white;border:1px solid #258cff;font-size:16px}
+button{padding:14px 22px;margin:10px 4px;border:0;border-radius:12px;background:#078dce;color:white;font-weight:bold}
+#reply{padding:20px;color:#8feaff;min-height:65px}
+</style>
+</head>
+<body>
+<header>RAEES AI</header>
+<div class="orb">RAEES</div>
+<div class="status" id="status">● CONNECTING...</div>
+<p>Your Personal AI Assistant</p>
+<input id="msg" placeholder="RAEES ko message likho...">
+<br>
+<button onclick="talk()">SEND</button>
+<button onclick="listen()">🎤 SPEAK</button>
+<div id="reply">Assalam-o-Alaikum! RAEES AI ready hai.</div>
+<script>
+async function check(){
+try{
+let r=await fetch('/api/status');
+let d=await r.json();
+document.getElementById('status').innerText='● '+d.status;
+}catch(e){
+document.getElementById('status').innerText='● OFFLINE';
+}
+}
+function talk(){
+let m=document.getElementById('msg').value.trim();
+if(!m)return;
+let reply='Aapka message mil gaya. Main RAEES AI hoon. Abhi mera AI brain connect nahi hua.';
+document.getElementById('reply').innerText=reply;
+if('speechSynthesis' in window){
+let u=new SpeechSynthesisUtterance(reply);
+u.lang='ur-PK';
+speechSynthesis.speak(u);
+}
+}
+function listen(){
+let S=window.SpeechRecognition||window.webkitSpeechRecognition;
+if(!S){
+document.getElementById('reply').innerText='Voice recognition is not supported in this browser.';
+return;
+}
+let r=new S();
+r.lang='ur-PK';
+r.onresult=e=>{
+document.getElementById('msg').value=e.results[0][0].transcript;
+talk();
+};
+r.onerror=()=>document.getElementById('reply').innerText='Microphone error. Please try again.';
+r.start();
+}
+check();
+</script>
+</body>
+</html>

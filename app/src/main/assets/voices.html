@@ -1,0 +1,16 @@
+<!DOCTYPE html>
+<html>
+<body style="background:#111;color:white;font:18px Arial;padding:20px">
+<h3>RAEES Voice Test</h3>
+<button onclick="showVoices()">CHECK AVAILABLE VOICES</button>
+<pre id="out"></pre>
+<script>
+function showVoices(){
+ const v=speechSynthesis.getVoices();
+ document.getElementById('out').textContent=v.map((x,i)=>i+". "+x.name+" | "+x.lang).join("\n") || "No voices found";
+}
+speechSynthesis.onvoiceschanged=showVoices;
+setTimeout(showVoices,1000);
+</script>
+</body>
+</html>

@@ -1,0 +1,242 @@
+<!DOCTYPE html>
+<html lang="ur">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>RAEES AI Voice</title>
+<style>
+*{box-sizing:border-box}
+body{margin:0;background:#050b18;color:#eaf7ff;font-family:Arial;text-align:center}
+header{padding:25px;color:#45d9ff;font-size:30px;font-weight:bold;letter-spacing:3px}
+.orb{width:165px;height:165px;border-radius:50%;margin:35px auto;border:3px solid #25caff;box-shadow:0 0 35px #008cff,inset 0 0 30px #008cff;display:flex;align-items:center;justify-content:center;font-size:23px;color:#5de5ff}
+.active{animation:pulse 1.3s infinite}
+@keyframes pulse{50%{box-shadow:0 0 65px #00cfff,inset 0 0 45px #008cff}}
+.status{color:#50e6b1;margin:15px}
+input{width:85%;padding:15px;border-radius:12px;background:#101d32;color:white;border:1px solid #258cff;font-size:16px}
+button{padding:14px 22px;margin:10px 4px;border:0;border-radius:12px;background:#078dce;color:white;font-weight:bold}
+#reply{padding:20px;color:#8feaff;min-height:75px;white-space:pre-wrap}
+.small{color:#9bb2c8;font-size:13px}
+</style>
+</head>
+<body>
+<header>RAEES AI</header>
+<div class="orb" id="orb">RAEES</div>
+<div class="status" id="status">● READY</div>
+<p>Say: Hey RAEES...</p>
+<button onclick="startListening()">🎤 START LISTENING</button>
+<button onclick="stopListening()">STOP</button>
+<br>
+<input id="msg" placeholder="Ya yahan message likho...">
+<br>
+<button onclick="sendMessage()">SEND</button>
+<div id="reply">Assalam-o-Alaikum! Main RAEES hoon.</div>
+<p class="small">Voice listening sirf permission aur active dashboard ke saath.</p>
+
+<script>
+let listening = false;
+let processing = false;
+let waitingForCommand = false;
+let recognition = null;
+
+const statusBox = document.getElementById("status");
+const replyBox = document.getElementById("reply");
+const orb = document.getElementById("orb");
+
+function setStatus(text) {
+  statusBox.innerText = "● " + text;
+}
+
+function startListening() {
+  const Speech = window.SpeechRecognition || window.webkitSpeechRecognition;
+
+  if (!Speech) {
+    setStatus("VOICE NOT SUPPORTED");
+    replyBox.innerText = "Chrome mein speech recognition supported nahi hai.";
+    return;
+  }
+
+  if (listening) return;
+
+  listening = true;
+  waitingForCommand = false;
+  setStatus("LISTENING FOR HEY RAEES");
+  orb.classList.add("active");
+  listenAgain();
+}
+
+function listenAgain() {
+  if (!listening || processing) return;
+
+  const Speech = window.SpeechRecognition || window.webkitSpeechRecognition;
+  if (!Speech) return;
+
+  recognition = new Speech();
+  recognition.lang = "en-US";
+  recognition.continuous = true;
+  recognition.interimResults = false;
+
+  recognition.onresult = event => {
+    for (let i = event.resultIndex; i < event.results.length; i++) {
+      if (!event.results[i].isFinal) continue;
+
+      const text = event.results[i][0].transcript.trim();
+      const normalized = text.toLowerCase().replace(/[^a-z\u0600-\u06FF ]/g, "").trim();
+      replyBox.innerText = "HEARD: [" + text + "]";
+
+      const wakePattern = /(raees|raise|race|reyes|ریس|رئیس)/i;
+      const match = normalized.match(wakePattern);
+
+      if (match) {
+        const command = normalized.slice(match.index + match[0].length).trim();
+
+        if (command && !/^(raees|raise|race|reyes|ریس|رئیس)$/i.test(command)) {
+          waitingForCommand = false;
+          sendToAI(command);
+        } else {
+          waitingForCommand = true;
+          setStatus("RAEES ACTIVATED");
+          replyBox.innerText = "Ji Sir, farmaiye.";
+          speak("Ji Sir, farmaiye.");
+        }
+      } else if (waitingForCommand) {
+        waitingForCommand = false;
+        sendToAI(text);
+      } else if (text) {
+        sendToAI(text);
+      }
+    }
+  };
+
+  recognition.onerror = event => {
+    if (event.error === "not-allowed" || event.error === "service-not-allowed") {
+      listening = false;
+      orb.classList.remove("active");
+      setStatus("MICROPHONE PERMISSION DENIED");
+      replyBox.innerText = "Chrome settings mein microphone permission Allow karo.";
+    }
+  };
+
+  recognition.onend = () => {
+    recognition = null;
+    if (listening && !processing) {
+      setTimeout(() => {
+        if (listening && !processing && !recognition) listenAgain();
+      }, 2000);
+    }
+  };
+
+  try {
+    recognition.start();
+  } catch (e) {
+    setTimeout(listenAgain, 1000);
+  }
+}
+
+function stopListening() {
+  listening = false;
+  waitingForCommand = false;
+  if (recognition) {
+    recognition.onend = null;
+    recognition.stop();
+    recognition = null;
+  }
+  speechSynthesis.cancel();
+  orb.classList.remove("active");
+  setStatus("STOPPED");
+}
+
+async function sendMessage() {
+  const input = document.getElementById("msg");
+  const message = input.value.trim();
+  if (!message) return;
+  input.value = "";
+  await sendToAI(message);
+}
+
+async function sendToAI(message) {
+  if (processing) return;
+  processing = true;
+
+  if (recognition) {
+    recognition.onend = null;
+    recognition.stop();
+    recognition = null;
+  }
+
+  setStatus("THINKING...");
+  replyBox.innerText = "RAEES jawab soch raha hai...";
+
+  try {
+    const response = await fetch("/api/chat", {
+      method: "POST",
+      headers: {"Content-Type": "application/json"},
+      body: JSON.stringify({message})
+    });
+
+    const data = await response.json();
+    if (!response.ok) throw new Error(data.error || "AI connection error");
+
+    replyBox.innerText = data.reply;
+    speak(data.reply);
+  } catch (error) {
+    replyBox.innerText = "Error: " + error.message;
+    processing = false;
+    setStatus("ERROR");
+    if (listening) setTimeout(listenAgain, 1000);
+  }
+}
+
+function speak(text) {
+  processing = true;
+
+  if (recognition) {
+    recognition.onend = null;
+    try { recognition.stop(); } catch(e) {}
+    recognition = null;
+  }
+
+  if (!("speechSynthesis" in window)) {
+    processing = false;
+    if (listening) setTimeout(listenAgain, 1000);
+    return;
+  }
+
+  speechSynthesis.cancel();
+  const utterance = new SpeechSynthesisUtterance(text);
+  utterance.lang = "ur-PK";
+
+  const voices = speechSynthesis.getVoices();
+  const urdu = voices.find(v => v.lang.toLowerCase() === "ur_in") ||
+               voices.find(v => v.lang.toLowerCase() === "ur_pk");
+  if (urdu) utterance.voice = urdu;
+
+  utterance.rate = 0.88;
+  utterance.pitch = 0.72;
+
+  utterance.onend = () => {
+    processing = false;
+    if (listening) {
+      setStatus("LISTENING FOR RAEES");
+      setTimeout(() => {
+        if (listening && !processing) listenAgain();
+      }, 700);
+    } else {
+      setStatus("ANSWER READY");
+    }
+  };
+
+  utterance.onerror = event => {
+    processing = false;
+    setStatus("VOICE ERROR: " + event.error);
+    if (listening) setTimeout(listenAgain, 700);
+  };
+
+  speechSynthesis.speak(utterance);
+}
+
+document.getElementById("msg").addEventListener("keydown", event => {
+  if (event.key === "Enter") sendMessage();
+});
+</script>
+</body>
+</html>
