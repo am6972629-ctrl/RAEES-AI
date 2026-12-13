@@ -206,7 +206,6 @@ async function sendToAI(message) {
     if (listening) setTimeout(listenAgain, 700);
   }
 }
-
 function speak(text) {
   processing = true;
   speechSynthesis.cancel();

@@ -46,7 +46,7 @@ app.post("/api/chat", async (req, res) => {
     }
 
     const memory = loadMemory();
-    const recent = memory.slice(-20);
+    const recent = memory.slice(-50);
 
     const history = recent.map(item =>
       `${item.role === "user" ? "User" : "RAEES"}: ${item.text}`
@@ -78,7 +78,7 @@ RAEES:`,
       { role: "assistant", text: reply, time: new Date().toISOString() }
     );
 
-    saveMemory(memory.slice(-100));
+    saveMemory(memory.slice(-500));
 
     res.json({ reply });
   } catch (error) {
