@@ -1,0 +1,90 @@
+require("dotenv").config();
+
+const express = require("express");
+const fs = require("fs");
+const path = require("path");
+const { GoogleGenAI } = require("@google/genai");
+
+const app = express();
+app.use(express.json({ limit: "1mb" }));
+app.use(express.static("public"));
+
+const ai = new GoogleGenAI({
+  apiKey: process.env.GEMINI_API_KEY
+});
+
+const memoryFile = path.join(__dirname, "data", "memory.json");
+
+function loadMemory() {
+  try {
+    return JSON.parse(fs.readFileSync(memoryFile, "utf8"));
+  } catch {
+    return [];
+  }
+}
+
+function saveMemory(memory) {
+  fs.writeFileSync(memoryFile, JSON.stringify(memory, null, 2));
+}
+
+app.get("/api/status", (req, res) => {
+  res.json({ name: "RAEES AI", status: "ONLINE" });
+});
+
+app.get("/api/memory", (req, res) => {
+  res.json({ count: loadMemory().length });
+});
+
+app.post("/api/chat", async (req, res) => {
+  try {
+    const message = String(req.body.message || "").trim();
+
+    if (!message) {
+      return res.status(400).json({ error: "Message khali hai." });
+    }
+
+    const memory = loadMemory();
+    const recent = memory.slice(-20);
+
+    const history = recent.map(item =>
+      `${item.role === "user" ? "User" : "RAEES"}: ${item.text}`
+    ).join("\n");
+
+    const response = await ai.models.generateContent({
+      model: "gemini-3.5-flash-lite",
+      contents: `You are RAEES AI, a helpful Pakistani personal assistant.
+Always reply in natural Pakistani Urdu using Urdu script (اردو رسم الخط).
+Never write Urdu replies in Roman Urdu.
+Use simple, natural Pakistani Urdu pronunciation and vocabulary.
+Use English only for technical words when necessary.
+Address the user respectfully as  Sir.
+Your name is RAEES.
+Use the conversation memory when relevant.
+Never claim to remember something that is not in the memory.
+
+Previous conversation:
+${history}
+
+User: ${message}
+RAEES:`,
+    });
+
+    const reply = response.text || "Jawab nahi mila.";
+
+    memory.push(
+      { role: "user", text: message, time: new Date().toISOString() },
+      { role: "assistant", text: reply, time: new Date().toISOString() }
+    );
+
+    saveMemory(memory.slice(-100));
+
+    res.json({ reply });
+  } catch (error) {
+    console.error("Gemini error:", error.message);
+    res.status(500).json({ error: "AI connection error." });
+  }
+});
+
+app.listen(3000, "0.0.0.0", () => {
+  console.log("RAEES AI with Memory running on port 3000");
+});
