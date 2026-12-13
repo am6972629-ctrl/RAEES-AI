@@ -13,7 +13,9 @@ const ai = new GoogleGenAI({
   apiKey: process.env.GEMINI_API_KEY
 });
 
-const memoryFile = path.join(__dirname, "data", "memory.json");
+const dataDir = path.join(__dirname, "data");
+fs.mkdirSync(dataDir, { recursive: true });
+const memoryFile = path.join(dataDir, "memory.json");
 
 function loadMemory() {
   try {
@@ -85,6 +87,7 @@ RAEES:`,
   }
 });
 
-app.listen(3000, "0.0.0.0", () => {
-  console.log("RAEES AI with Memory running on port 3000");
+const PORT = process.env.PORT || 3000;
+app.listen(PORT, "0.0.0.0", () => {
+  console.log(`RAEES AI with Memory running on port ${PORT}`);
 });
