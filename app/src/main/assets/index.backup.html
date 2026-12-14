@@ -65,68 +65,88 @@ function startListening() {
 }
 
 function listenAgain() {
-  if (!listening || processing) return;
+  if (!listening || recognition) return;
 
   const Speech = window.SpeechRecognition || window.webkitSpeechRecognition;
   if (!Speech) return;
 
-  recognition = new Speech();
-  recognition.lang = "en-US";
-  recognition.continuous = true;
-  recognition.interimResults = false;
+  const rec = new Speech();
+  recognition = rec;
+  rec.lang = "en-US";
+  rec.continuous = true;
+  rec.interimResults = false;
 
-  recognition.onresult = event => {
+  rec.onresult = event => {
     for (let i = event.resultIndex; i < event.results.length; i++) {
       if (!event.results[i].isFinal) continue;
 
       const text = event.results[i][0].transcript.trim();
-      const normalized = text.toLowerCase().replace(/[^a-z\u0600-\u06FF ]/g, "").trim();
-      replyBox.innerText = "HEARD: [" + text + "]";
+      if (!text) continue;
 
-      const wakePattern = /(raees|raise|race|reyes|ریس|رئیس)/i;
-      const match = normalized.match(wakePattern);
+      const normalized = text.toLowerCase().replace(/[^a-z\\u0600-\\u06FF ]/g, "").trim();
+      const match = normalized.match(/(raees|raise|race|reyes|ریس|رئیس)/i);
+
+      if (processing) {
+        if (!match) continue;
+
+        const command = normalized.slice(match.index + match[0].length).trim();
+        if (!command) continue;
+
+        speechSynthesis.cancel();
+        processing = false;
+        waitingForCommand = false;
+        try { rec.stop(); } catch(e) {}
+        if (recognition === rec) recognition = null;
+        sendToAI(command);
+        break;
+      }
 
       if (match) {
         const command = normalized.slice(match.index + match[0].length).trim();
-
-        if (command && !/^(raees|raise|race|reyes|ریس|رئیس)$/i.test(command)) {
+        if (command) {
           waitingForCommand = false;
           sendToAI(command);
         } else {
           waitingForCommand = true;
           setStatus("RAEES ACTIVATED");
           replyBox.innerText = "Ji Sir, farmaiye.";
-          speak("Ji Sir, farmaiye.");
         }
       } else if (waitingForCommand) {
         waitingForCommand = false;
         sendToAI(text);
+      } else {
+        sendToAI(text);
       }
+      break;
     }
   };
 
-  recognition.onerror = event => {
+  rec.onerror = event => {
     if (event.error === "not-allowed" || event.error === "service-not-allowed") {
       listening = false;
+      processing = false;
       orb.classList.remove("active");
       setStatus("MICROPHONE PERMISSION DENIED");
       replyBox.innerText = "Chrome settings mein microphone permission Allow karo.";
     }
   };
 
-  recognition.onend = () => {
-    recognition = null;
-    if (listening && !processing) {
+  rec.onend = () => {
+    if (recognition === rec) recognition = null;
+    if (listening) {
       setTimeout(() => {
-        if (listening && !processing && !recognition) listenAgain();
-      }, 2000);
+        if (listening && !recognition) listenAgain();
+      }, 700);
     }
   };
 
   try {
-    recognition.start();
-  } catch (e) {
-    setTimeout(listenAgain, 1000);
+    rec.start();
+  } catch(e) {
+    if (recognition === rec) recognition = null;
+    setTimeout(() => {
+      if (listening && !recognition) listenAgain();
+    }, 1000);
   }
 }
 
@@ -134,11 +154,13 @@ function stopListening() {
   listening = false;
   waitingForCommand = false;
   if (recognition) {
-    recognition.onend = null;
-    recognition.stop();
+    const old = recognition;
     recognition = null;
+    old.onend = null;
+    try { old.stop(); } catch(e) {}
   }
   speechSynthesis.cancel();
+  processing = false;
   orb.classList.remove("active");
   setStatus("STOPPED");
 }
@@ -152,13 +174,14 @@ async function sendMessage() {
 }
 
 async function sendToAI(message) {
-  if (processing) return;
+  if (processing || !message.trim()) return;
   processing = true;
 
   if (recognition) {
-    recognition.onend = null;
-    recognition.stop();
+    const old = recognition;
     recognition = null;
+    old.onend = null;
+    try { old.stop(); } catch(e) {}
   }
 
   setStatus("THINKING...");
@@ -177,29 +200,22 @@ async function sendToAI(message) {
     replyBox.innerText = data.reply;
     speak(data.reply);
   } catch (error) {
-    replyBox.innerText = "Error: " + error.message;
     processing = false;
+    replyBox.innerText = "Error: " + error.message;
     setStatus("ERROR");
-    if (listening) listenAgain();
+    if (listening) setTimeout(listenAgain, 700);
   }
 }
-
 function speak(text) {
   processing = true;
-
-  if (recognition) {
-    recognition.onend = null;
-    try { recognition.stop(); } catch(e) {}
-    recognition = null;
-  }
+  speechSynthesis.cancel();
 
   if (!("speechSynthesis" in window)) {
     processing = false;
-    if (listening) setTimeout(listenAgain, 700);
+    if (listening) listenAgain();
     return;
   }
 
-  speechSynthesis.cancel();
   const utterance = new SpeechSynthesisUtterance(text);
   utterance.lang = "ur-PK";
 
@@ -211,22 +227,24 @@ function speak(text) {
   utterance.rate = 0.88;
   utterance.pitch = 0.72;
 
+  utterance.onstart = () => {
+    setStatus("SPEAKING - SAY HEY RAEES TO INTERRUPT");
+    if (listening) listenAgain();
+  };
+
   utterance.onend = () => {
     processing = false;
     if (listening) {
       setStatus("LISTENING FOR RAEES");
-      setTimeout(() => {
-        if (listening && !processing) listenAgain();
-      }, 700);
+      if (!recognition) listenAgain();
     } else {
       setStatus("ANSWER READY");
     }
   };
 
-  utterance.onerror = event => {
+  utterance.onerror = () => {
     processing = false;
-    setStatus("VOICE ERROR: " + event.error);
-    if (listening) setTimeout(listenAgain, 700);
+    if (listening && !recognition) listenAgain();
   };
 
   speechSynthesis.speak(utterance);
