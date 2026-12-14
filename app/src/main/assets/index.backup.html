@@ -188,7 +188,7 @@ async function sendToAI(message) {
   replyBox.innerText = "RAEES jawab soch raha hai...";
 
   try {
-    const response = await fetch("/api/chat", {
+    const response = await fetch("http://127.0.0.1:3000/api/chat", {
       method: "POST",
       headers: {"Content-Type": "application/json"},
       body: JSON.stringify({message})
@@ -208,48 +208,24 @@ async function sendToAI(message) {
 }
 function speak(text) {
   processing = true;
-  speechSynthesis.cancel();
 
-  if (!("speechSynthesis" in window)) {
-    processing = false;
-    if (listening) listenAgain();
-    return;
+  if (window.AndroidVoice &&
+      typeof window.AndroidVoice.speak === "function") {
+    try {
+      setStatus("SPEAKING");
+      window.AndroidVoice.speak(text);
+      processing = false;
+      setStatus("ANSWER READY");
+      if (listening && !recognition) listenAgain();
+      return;
+    } catch (error) {
+      console.log("Native voice error:", error);
+    }
   }
 
-  const utterance = new SpeechSynthesisUtterance(text);
-  utterance.lang = "ur-PK";
-
-  const voices = speechSynthesis.getVoices();
-  const urdu = voices.find(v => v.lang.toLowerCase() === "ur_in") ||
-               voices.find(v => v.lang.toLowerCase() === "ur_pk");
-  if (urdu) utterance.voice = urdu;
-
-  utterance.rate = 0.88;
-  utterance.pitch = 0.72;
-
-  utterance.onstart = () => {
-    setStatus("SPEAKING - SAY HEY RAEES TO INTERRUPT");
-    if (listening) listenAgain();
-  };
-
-  utterance.onend = () => {
-    processing = false;
-    if (listening) {
-      setStatus("LISTENING FOR RAEES");
-      if (!recognition) listenAgain();
-    } else {
-      setStatus("ANSWER READY");
-    }
-  };
-
-  utterance.onerror = () => {
-    processing = false;
-    if (listening && !recognition) listenAgain();
-  };
-
-  speechSynthesis.speak(utterance);
+  processing = false;
+  setStatus("ANSWER READY - TEXT MODE");
 }
-
 document.getElementById("msg").addEventListener("keydown", event => {
   if (event.key === "Enter") sendMessage();
 });

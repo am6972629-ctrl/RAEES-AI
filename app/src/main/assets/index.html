@@ -35,6 +35,7 @@ button{padding:14px 22px;margin:10px 4px;border:0;border-radius:12px;background:
 <script>
 let listening = false;
 let processing = false;
+let speaking = false;
 let waitingForCommand = false;
 let recognition = null;
 
@@ -86,13 +87,16 @@ function listenAgain() {
       const normalized = text.toLowerCase().replace(/[^a-z\\u0600-\\u06FF ]/g, "").trim();
       const match = normalized.match(/(raees|raise|race|reyes|ریس|رئیس)/i);
 
-      if (processing) {
+      if (processing || speaking) {
         if (!match) continue;
+        if (window.AndroidVoice) window.AndroidVoice.stop();
+        if (window.speechSynthesis) window.speechSynthesis.cancel();
+        speaking = false;
+        processing = false;
 
         const command = normalized.slice(match.index + match[0].length).trim();
         if (!command) continue;
 
-        speechSynthesis.cancel();
         processing = false;
         waitingForCommand = false;
         try { rec.stop(); } catch(e) {}
@@ -159,7 +163,9 @@ function stopListening() {
     old.onend = null;
     try { old.stop(); } catch(e) {}
   }
-  speechSynthesis.cancel();
+  if (window.AndroidVoice) window.AndroidVoice.stop();
+  if (window.speechSynthesis) window.speechSynthesis.cancel();
+  speaking = false;
   processing = false;
   orb.classList.remove("active");
   setStatus("STOPPED");
@@ -206,8 +212,19 @@ async function sendToAI(message) {
     if (listening) setTimeout(listenAgain, 700);
   }
 }
+window.onRaeesSpeechDone = function() {
+  speaking = false;
+  if (listening) {
+    setStatus("LISTENING FOR HEY RAEES");
+    if (!recognition) listenAgain();
+  } else {
+    setStatus("ANSWER READY");
+  }
+};
+
 function speak(text) {
   processing = true;
+  speaking = true;
 
   if (window.AndroidVoice &&
       typeof window.AndroidVoice.speak === "function") {
@@ -215,7 +232,6 @@ function speak(text) {
       setStatus("SPEAKING");
       window.AndroidVoice.speak(text);
       processing = false;
-      setStatus("ANSWER READY");
       if (listening && !recognition) listenAgain();
       return;
     } catch (error) {
