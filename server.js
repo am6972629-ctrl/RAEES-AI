@@ -10,11 +10,11 @@ app.use((req, res, next) => {
   res.header("Access-Control-Allow-Origin", "*");
   res.header("Access-Control-Allow-Methods", "GET, POST, OPTIONS");
   res.header("Access-Control-Allow-Headers", "Content-Type");
-  if (req.method === "OPTIONS") return res.sendStatus(204);
+  if (req.method === "OPTIONS") { res.status(204); return res.end(); }
   next();
 });
 app.use(express.json({ limit: "1mb" }));
-app.use(express.static("public"));
+app.use(express.static("public", { preflightContinue: true }));
 
 const ai = new GoogleGenAI({
   apiKey: process.env.GEMINI_API_KEY
