@@ -209,42 +209,22 @@ async function sendToAI(message) {
 function speak(text) {
   processing = true;
 
-  if (!("speechSynthesis" in window) ||
-      typeof window.SpeechSynthesisUtterance === "undefined") {
-    processing = false;
-    setStatus("ANSWER READY - TEXT MODE");
-    return;
-  }
-
-  try {
-    window.speechSynthesis.cancel();
-    const utterance = new SpeechSynthesisUtterance(text);
-    utterance.lang = "ur-PK";
-
-    const voices = window.speechSynthesis.getVoices();
-    const urdu = voices.find(v => v.lang.toLowerCase() === "ur-in") ||
-                 voices.find(v => v.lang.toLowerCase() === "ur-pk");
-    if (urdu) utterance.voice = urdu;
-
-    utterance.rate = 0.88;
-    utterance.pitch = 0.72;
-
-    utterance.onstart = () => setStatus("SPEAKING");
-    utterance.onend = () => {
+  if (window.AndroidVoice &&
+      typeof window.AndroidVoice.speak === "function") {
+    try {
+      setStatus("SPEAKING");
+      window.AndroidVoice.speak(text);
       processing = false;
       setStatus("ANSWER READY");
       if (listening && !recognition) listenAgain();
-    };
-    utterance.onerror = () => {
-      processing = false;
-      setStatus("ANSWER READY - TEXT MODE");
-    };
-
-    window.speechSynthesis.speak(utterance);
-  } catch (error) {
-    processing = false;
-    setStatus("ANSWER READY - TEXT MODE");
+      return;
+    } catch (error) {
+      console.log("Native voice error:", error);
+    }
   }
+
+  processing = false;
+  setStatus("ANSWER READY - TEXT MODE");
 }
 document.getElementById("msg").addEventListener("keydown", event => {
   if (event.key === "Enter") sendMessage();
